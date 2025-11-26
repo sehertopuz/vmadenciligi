@@ -1,0 +1,81 @@
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+from sklearn.preprocessing import StandardScaler
+from sklearn.cluster import KMeans
+from sklearn.metrics import silhouette_score, accuracy_score, classification_report
+from sklearn.decomposition import PCA
+from sklearn.model_selection import train_test_split
+from sklearn.neighbors import KNeighborsClassifier
+
+data = {
+    'Plan': ['Plan1', 'Plan2', 'Plan3'],
+    'Max_Integration': [2.027, 2.598, 5.654],
+    'Min_Integration': [0.479, 0.535, 0.551],
+    'Mean_Integration': [0.943, 1.077, 1.139],
+    'Std_Dev_Integration': [0.370, 0.500, 0.552],
+    'Avg_Connectivity': [11.68, 13.45, 14.12],
+    'Max_Connectivity': [20, 22, 21],
+    'Min_Connectivity': [2, 5, 6],
+    'Std_Dev_Connectivity': [5.26, 4.89, 4.46]
+}
+
+df = pd.DataFrame(data)
+
+X = df.drop(columns=['Plan'])
+scaler = StandardScaler()
+X_scaled = scaler.fit_transform(X)
+
+silhouette_scores = []
+
+k_range = range(2, 3)  
+
+for k in k_range:
+    kmeans = KMeans(n_clusters=k, random_state=0, n_init=10)
+    labels = kmeans.fit_predict(X_scaled)
+    score = silhouette_score(X_scaled, labels)
+    silhouette_scores.append(score)
+
+best_k = k_range[np.argmax(silhouette_scores)]
+
+kmeans = KMeans(n_clusters=best_k, random_state=0, n_init=10)
+df['Cluster'] = kmeans.fit_predict(X_scaled)
+
+pca = PCA(n_components=2)
+X_pca = pca.fit_transform(X_scaled)
+
+plt.figure(figsize=(8,6))
+plt.scatter(X_pca[:,0], X_pca[:,1], c=df['Cluster'], cmap='viridis', s=150, edgecolor='k')
+plt.title("PCA ile 2D Kümeleme Görselleştirmesi")
+plt.xlabel("Bileşen 1")
+plt.ylabel("Bileşen 2")
+plt.grid(True)
+plt.show()
+
+X_train, X_test, y_train, y_test = train_test_split(X_scaled, df['Cluster'], test_size=0.1, random_state=42)
+
+knn = KNeighborsClassifier(n_neighbors=1)
+knn.fit(X_train, y_train)
+
+y_train_pred = knn.predict(X_train)
+y_test_pred = knn.predict(X_test)
+
+train_acc = accuracy_score(y_train, y_train_pred)
+test_acc = accuracy_score(y_test, y_test_pred)
+
+scores = pd.DataFrame({
+    'Set': ['Eğitim', 'Test'],
+    'Accuracy': [train_acc, test_acc]
+})
+
+sns.barplot(x='Set', y='Accuracy', data=scores, palette='pastel', hue='Set', legend=False)
+plt.title("KNN Sınıflandırmasında Eğitim ve Test Doğruluğu")
+plt.ylim(0, 1.05)
+plt.show()
+
+print("Eğitim Doğruluğu: ", round(train_acc, 2))
+print(" Test Doğruluğu: ", round(test_acc, 2))
+print("\n🧾 Sınıflandırma Raporu (Test Verisi):\n")
+print(classification_report(y_test, y_test_pred, zero_division=0))
